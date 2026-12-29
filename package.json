@@ -1,0 +1,25 @@
+{
+  "name": "logos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LOGOS — acompanhamento de leitura da Bíblia física e comunidades cristãs",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:local": "node scripts/dev-local.mjs",
+    "build": "node scripts/build.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "test": "node --test \"tests/unit/*.test.mjs\" \"tests/db/*.test.mjs\"",
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.2",
+    "@supabase/supabase-js": "^2.121.0",
+    "playwright-core": "^1.66.1"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "LOGOS",
+  "short_name": "LOGOS",
+  "description": "Acompanhe a leitura da sua Bíblia física, com constância e em comunidade.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#EDE8DC",
+  "theme_color": "#EDE8DC",
+  "icons": [{ "src": "icons/logos.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
