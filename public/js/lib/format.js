@@ -31,6 +31,15 @@ export function duration(minutes) {
   return m ? `${number(h)} h ${m} min` : `${number(h)} h`;
 }
 export const goalValue = (metric, n) => (metric === 'pages' ? plural(n, 'página', 'páginas') : duration(n));
+/** Metas podem ser por tempo, páginas ou as duas; nas duas, vale a que falta mais. */
+export const goalPercent = (g) => (g.metric === 'both' ? Math.min(percent(g.value, g.target), percent(g.value_pages, g.target_pages)) : percent(g.value, g.target));
+export const goalTarget = (g) => (g.metric === 'both' ? `${duration(g.target)} e ${plural(g.target_pages, 'página', 'páginas')}` : goalValue(g.metric, g.target));
+export const goalCurrent = (g) => (g.metric === 'both' ? `${duration(g.value)} e ${plural(g.value_pages, 'página', 'páginas')}` : goalValue(g.metric, g.value));
+export const goalMissing = (g) => {
+  const left = Math.max(g.target - g.value, 0);
+  if (g.metric !== 'both') return left ? goalValue(g.metric, left) : '';
+  return [left && duration(left), g.value_pages < g.target_pages && plural(g.target_pages - g.value_pages, 'página', 'páginas')].filter(Boolean).join(' e ');
+};
 export const percent = (value, target) => (target > 0 ? Math.min(100, Math.floor((value / target) * 100)) : 0);
 export const initials = (name) => { const p = name.trim().split(/\s+/); return ((p[0]?.[0] ?? '') + (p.length > 1 ? p.at(-1)[0] : '')).toUpperCase(); };
 export const chapters = (s) => (s.chapter_start ? (s.chapter_start === s.chapter_end ? `cap. ${s.chapter_start}` : `caps. ${s.chapter_start}–${s.chapter_end}`) : '');

@@ -16,3 +16,4 @@ for (const [name, source] of Object.entries(files)) {
   await copyFile(new URL(`node_modules/${source}`, root), new URL(name, out));
   console.log(`public/vendor/${name}`);
 }
+console.log('Rode "npm run licenses" para atualizar os avisos de licença.');

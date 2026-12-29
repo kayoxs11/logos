@@ -1,7 +1,7 @@
 import { $, actions, html, mount } from '../lib/html.js';
 import { addDays, addMonths, dateLong, duration, monthYear, plural, weekday, weekdays, weekdaysLong } from '../lib/format.js';
 import { api } from '../services/api.js';
-import { attempt } from './ui.js';
+import { attempt, part } from './ui.js';
 import { readingList } from './readings.js';
 
 const describe = (iso, d, today) => `${dateLong(iso)}${iso === today ? ', hoje' : ''}: ${d
@@ -39,11 +39,11 @@ export async function calendar(root, today) {
   actions(root, {
     prev: () => move(-1), next: () => move(1),
     day: (el) => attempt(async () => {
-      const { items } = await api.readings(50, 0, el.dataset.day);
+      const { items } = await api.readings(50, 0, { p_day: el.dataset.day });
       root.querySelectorAll('[data-do=day]').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
       mount($('[data-day-detail]', root), html`<div class="stack" style="margin-top:1.25rem"><h3>${dateLong(el.dataset.day)}</h3>
         ${items.length ? readingList(items, today) : html`<p>Sem leitura registrada neste dia.</p>`}</div>`);
     }),
   });
-  await draw();
+  await part(root, draw);
 }

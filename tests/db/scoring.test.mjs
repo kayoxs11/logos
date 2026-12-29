@@ -43,11 +43,11 @@ test('leitura lenta não é tratada como leitura rápida demais', async () => {
 });
 
 test('o modelo se adapta aos poucos ao ritmo do leitor', async () => {
-  const novice = await evaluate({ pages: 20, minutes: 13 });
-  const some = await evaluate({ pages: 20, minutes: 13, ...history(0.9, 3) });
-  const usual = await evaluate({ pages: 20, minutes: 13, ...history(0.9, 60) });
-  assert.ok(novice.plausibility < some.plausibility);
-  assert.ok(some.plausibility < usual.plausibility);
+  const slow = await evaluate({ pages: 20, minutes: 11, ...history(2.5, 10) });
+  const mixed = await evaluate({ pages: 20, minutes: 11, ...history(1.3, 10) });
+  const usual = await evaluate({ pages: 20, minutes: 11, ...history(0.9, 60) });
+  assert.ok(slow.plausibility < mixed.plausibility);
+  assert.ok(mixed.plausibility < usual.plausibility);
   assert.equal(usual.status, 'validated');
 });
 
@@ -93,4 +93,35 @@ test('mensagens nunca acusam o leitor', async () => {
 test('níveis: limites exatos', async () => {
   const level = async (xp) => (await db.query('select private.level_for($1, 100) as l', [xp])).rows[0].l;
   assert.deepEqual(await Promise.all([-5, 0, 99, 100, 299, 300, 600].map(level)), [1, 1, 1, 2, 2, 3, 4]);
+});
+
+test('leitor novo tem tolerância maior, que diminui aos poucos', async () => {
+  const at = (n) => evaluate({ pages: 20, minutes: 9, history_count: n, history_mean: Math.log(2.5), history_ss: 0.36 * n });
+  const scores = [];
+  for (const n of [0, 2, 4, 5]) scores.push((await at(n)).plausibility);
+  assert.deepEqual(scores, [...scores].sort((a, b) => b - a));
+  assert.ok(scores[0] > scores.at(-1));
+  assert.ok((await at(0)).reason_codes.includes('BASELINE_BUILDING'));
+  assert.ok(!(await at(5)).reason_codes.includes('BASELINE_BUILDING'));
+});
+
+test('duração e frequência fora do hábito, sozinhas, não tiram XP', async () => {
+  const habit = { ...history(2.5, 20), habit_count: 20, habit_mean: Math.log(15), habit_ss: 0.5 };
+  const long = await evaluate({ pages: 60, minutes: 150, same_day_sessions: 9, ...habit });
+  assert.ok(long.reason_codes.includes('DURATION_UNUSUAL') && long.reason_codes.includes('SESSIONS_FREQUENT'));
+  assert.deepEqual([long.status, long.multiplier], ['validated', 1]);
+  const both = await evaluate({ pages: 100, minutes: 100, ...habit });
+  const onlyPace = await evaluate({ pages: 100, minutes: 100, ...history(2.5, 20) });
+  assert.ok(both.plausibility < onlyPace.plausibility);
+});
+
+test('códigos de motivo descrevem a decisão', async () => {
+  const codes = async (over) => (await evaluate(over)).reason_codes;
+  assert.ok((await codes({})).includes('CONSISTENT'));
+  assert.ok((await codes({ minutes: 3 })).includes('PACE_EXTREME'));
+  assert.ok((await codes({ timely: false })).includes('LATE_RECORD'));
+  assert.ok((await codes({ day_xp_before: 9999 })).includes('DAILY_CAP'));
+  assert.ok((await codes({ xp_ceiling: 1 })).includes('EDIT_CEILING'));
+  assert.ok((await codes({ effective_pages: 3 })).includes('PAGES_ALREADY_COUNTED'));
+  assert.doesNotMatch((await evaluate({ day_xp_before: 9999 })).explanation, /pontos foram adicionados/);
 });

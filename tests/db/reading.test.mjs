@@ -15,7 +15,7 @@ test('cadastro cria perfil, edição e metas; normaliza dados', async () => {
   assert.equal(u.me.username, 'maria.clara');
   assert.equal(u.me.timezone, 'America/Sao_Paulo');
   assert.equal(u.me.editions[0].translation_code, 'NVI');
-  assert.deepEqual(u.me.goals.daily, { metric: 'pages', target: 4 });
+  assert.deepEqual(u.me.goals.daily, { metric: 'pages', target: 4, target_pages: null });
   assert.equal(await rpc(db, null, 'username_available', { p_username: 'MARIA.clara' }), false);
   assert.equal(await rpc(db, null, 'username_available', { p_username: 'livre_1' }), true);
   await assert.rejects(createUser(db, { username: 'maria.clara' }));

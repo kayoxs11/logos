@@ -1,9 +1,10 @@
 import { $, actions, html, mount } from './lib/html.js';
 import { toAppError } from './lib/errors.js';
 import { isConfigured } from './services/client.js';
-import { currentSession, onAuthChange } from './services/auth.js';
+import { currentSession, onAuthChange, signOut } from './services/auth.js';
 import { refreshMe, setMe, store } from './store.js';
-import { markNav, renderShell, stopShell } from './components/shell.js';
+import { markNav, renderPublic, renderShell, stopShell } from './components/shell.js';
+import { cookieBanner } from './components/cookies.js';
 import { failure, skeleton, toast } from './components/ui.js';
 
 const app = $('#app');
@@ -11,6 +12,7 @@ const app = $('#app');
 const pages = {
   '': ['Início', () => import('./pages/home.js')],
   registrar: ['Registrar leitura', () => import('./pages/register.js')],
+  leituras: ['Histórico de leituras', () => import('./pages/history.js')],
   leitura: ['Leitura', () => import('./pages/reading.js')],
   estatisticas: ['Estatísticas', () => import('./pages/statistics.js')],
   comunidades: ['Comunidades', () => import('./pages/communities.js')],
@@ -18,6 +20,13 @@ const pages = {
   convite: ['Convite', () => import('./pages/invite.js')],
   conquistas: ['Conquistas', () => import('./pages/achievements.js')],
   perfil: ['Perfil', () => import('./pages/profile.js')],
+};
+// abertas a todos, com ou sem conta, e nunca barradas por um aceite pendente
+const publicPages = {
+  termos: ['Termos de Uso', async () => ({ default: (await import('./pages/legal.js')).termos })],
+  privacidade: ['Política de Privacidade', async (param) => (param === 'solicitacoes' ? import('./pages/requests.js') : { default: (await import('./pages/legal.js')).privacidade })],
+  cookies: ['Configurações de cookies', () => import('./pages/cookies.js')],
+  descadastrar: ['Cancelar e-mails', () => import('./pages/unsubscribe.js')],
 };
 const open = {
   entrar: ['Entrar', 'login'], cadastro: ['Criar conta', 'signup'], recuperar: ['Recuperar senha', 'recover'], 'nova-senha': ['Nova senha', 'newPassword'],
@@ -38,31 +47,34 @@ async function route() {
     if (isCurrent()) auth.render(app, open[name][1]);
     return;
   }
-  if (!signedIn) {
+  if (!signedIn && !publicPages[name]) {
     if (name === 'convite' && param) sessionStorage.setItem('logos-invite', param);
     go(name === 'convite' ? '#/cadastro' : '#/entrar'); return;
   }
   if (open[name]) { go('#/'); return; }
   const invite = sessionStorage.getItem('logos-invite');
-  if (invite) { sessionStorage.removeItem('logos-invite'); go(`#/convite/${encodeURIComponent(invite)}`); return; }
+  if (invite && signedIn && !publicPages[name]) { sessionStorage.removeItem('logos-invite'); go(`#/convite/${encodeURIComponent(invite)}`); return; }
 
-  const [title, load] = pages[name] ?? [null];
+  const [title, load] = publicPages[name] ?? pages[name] ?? [null];
   if (!title) { go('#/'); return; }
   try {
-    if (!store.me) await refreshMe();
+    if (signedIn && !store.me) await refreshMe();
     if (!isCurrent()) return;
-    if (!main?.isConnected) main = renderShell(app);
+    if (!main?.isConnected) main = signedIn ? renderShell(app) : renderPublic(app);
     markNav(name);
+    // falta um aceite: só o perfil (baixar e excluir) e os documentos continuam abertos
+    const gate = signedIn && store.me.pending?.length > 0 && !publicPages[name] && name !== 'perfil';
     document.title = `${title} | LOGOS`;
     const root = document.createElement('div');
     mount(root, skeleton()); main.replaceChildren(root); window.scrollTo(0, 0);
-    const page = await load();
-    await page.default(root, { param, isCurrent });
-    if (isCurrent()) { const h = $('h1', root); if (h && document.activeElement === document.body) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    const page = gate ? await import('./pages/acceptance.js') : await load(param);
+    await page.default(root, { param, isCurrent, done: route });
+    // na abertura do site o foco fica no topo, para o atalho "Ir para o conteúdo" vir primeiro
+    if (isCurrent() && id > 1) { const h = $('h1', root); if (h && document.activeElement === document.body) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   } catch (raw) {
     if (!isCurrent()) return;
     const error = toAppError(raw);
-    if (error.code === 'not_authenticated') { signedIn = false; go('#/entrar'); return; }
+    if (error.code === 'not_authenticated') { signedIn = false; signOut().catch(() => {}); go('#/entrar'); return; }
     if (!main?.isConnected) { main = Object.assign(document.createElement('main'), { className: 'main', id: 'conteudo' }); app.replaceChildren(main); }
     const box = document.createElement('div'); mount(box, failure(error)); main.replaceChildren(box);
     actions(box, { retry: route });
@@ -85,6 +97,7 @@ async function start() {
     history.replaceState(null, '', signedIn ? '#/nova-senha' : '#/recuperar');
   } else if (flow === 'confirmacao') toast(signedIn ? 'E-mail confirmado. Boas-vindas!' : 'E-mail confirmado. Agora é só entrar.');
 
+  cookieBanner();
   onAuthChange((event, next) => {
     const was = signedIn; signedIn = Boolean(next);
     if (was === signedIn) return;

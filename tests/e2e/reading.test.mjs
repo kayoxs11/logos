@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { startApp } from '../support/browser.mjs';
 import { addDays } from '../support/db.mjs';
 
@@ -26,9 +27,16 @@ test('configura a edição', async () => {
   await page.goto(`${app.origin}/#/perfil`);
   await page.getByRole('button', { name: 'Editar Minha ARA' }).click();
   await page.getByLabel('Como você a chama').fill('Bíblia de estudo');
+  await page.getByLabel('Editora').fill('SBB');
   await page.getByLabel('Última página do texto').fill('1200');
   await page.getByRole('button', { name: 'Salvar edição' }).click();
-  await page.getByText('Páginas 1 a 1.200').waitFor();
+  await page.getByText('Almeida Revista e Atualizada, SBB. Páginas 1 a 1.200').waitFor();
+  await page.locator('[name=daily_metric]').selectOption('both');
+  await page.locator('[name=daily_minutes]').fill('15');
+  await page.locator('[name=daily_pages]').fill('5');
+  await page.getByRole('button', { name: 'Salvar metas' }).click();
+  await page.getByText('Metas salvas.').waitFor();
+  await app.shot(page, '03b-perfil');
 });
 
 test('registra uma leitura validada', async () => {
@@ -39,7 +47,7 @@ test('registra uma leitura validada', async () => {
   await page.getByText('2,5 min por página').waitFor();
   await app.shot(page, '04-registrar');
   await page.getByRole('button', { name: 'Salvar leitura' }).click();
-  await heading('Sessão validada');
+  await heading('Leitura validada');
   await page.getByText('+52 XP').waitFor();
   await page.getByText('Conquista: No princípio').waitFor();
   await app.shot(page, '05-resultado');
@@ -59,13 +67,13 @@ test('sobreposição abre confirmação de releitura', async () => {
   await page.getByRole('heading', { name: 'Você releu estas páginas?' }).waitFor();
   await app.shot(page, '06-releitura');
   await page.getByRole('button', { name: 'Sim, foi uma releitura' }).click();
-  await heading('Sessão validada');
+  await heading('Leitura validada');
   await page.getByText('+15 XP').waitFor();
 });
 
 test('dados implausíveis pedem revisão e podem ser corrigidos', async () => {
   await app.read(page, { from: 40, to: 80, minutes: 4, 'Anotações (opcional)': '<img src=x onerror=alert(1)>' });
-  await heading('Precisamos revisar os dados desta leitura');
+  await heading('Confira os dados da leitura');
   await app.shot(page, '07-revisao');
   await page.getByRole('link', { name: 'Conferir os dados' }).click();
   await heading('Corrigir leitura');
@@ -73,17 +81,18 @@ test('dados implausíveis pedem revisão e podem ser corrigidos', async () => {
   await app.shot(page, '08-corrigir');
   await page.getByLabel('Duração em minutos').fill('90');
   await page.getByRole('button', { name: 'Salvar correção' }).click();
-  await heading('Sessão validada');
+  await heading('Leitura validada');
 });
 
 test('início, estatísticas e conquistas refletem os registros', async () => {
   const id = (await app.db.query('select id from profiles')).rows[0].id;
   const today = (await app.db.query('select private.today_for($1)::text as d', [id])).rows[0].d;
-  for (let i = 1; i <= 6; i++) await app.read(page, { from: 100 + i * 12, to: 108 + i * 12, minutes: 14 + i * 4, 'Data da leitura': addDays(today, -i) }).then(() => heading('Sessão validada'));
+  for (let i = 1; i <= 6; i++) await app.read(page, { from: 100 + i * 12, to: 108 + i * 12, minutes: 14 + i * 4, 'Data da leitura': addDays(today, -i) }).then(() => heading('Leitura validada'));
   await page.goto(`${app.origin}/#/`); await heading('Olá, Ana');
   await page.locator('.cal').waitFor();
   assert.equal(await page.locator('.facts dd').first().textContent(), '7 dias');
   await app.shot(page, '09-inicio');
+  await page.getByText('Constância na semana').waitFor();
   await page.getByRole('link', { name: 'Estatísticas' }).click();
   await heading('Estatísticas');
   await page.locator('.cal').waitFor();
@@ -94,7 +103,7 @@ test('início, estatísticas e conquistas refletem os registros', async () => {
   await page.waitForFunction(() => document.querySelectorAll('[data-daily] .bar').length === 7);
   await page.locator('.cal .today').click();
   await page.locator('[data-day-detail] li').first().waitFor();
-  await page.getByRole('link', { name: 'Conquistas' }).click();
+  await page.getByRole('link', { name: 'Conquistas', exact: true }).click();
   await heading('Conquistas');
   assert.ok(await page.locator('.seal.got').count() >= 2);
   await app.shot(page, '11-conquistas');
@@ -106,18 +115,84 @@ test('excluir uma leitura', async () => {
   await heading('Corrigir leitura');
   await page.getByRole('button', { name: 'Excluir leitura' }).click();
   await page.locator('dialog').getByRole('button', { name: 'Excluir leitura' }).click();
-  await heading('Olá, Ana');
+  await heading('Histórico de leituras');
 });
 
-test('celular: sem rolagem lateral em nenhuma página', async () => {
-  await page.setViewportSize({ width: 375, height: 740 });
-  for (const [route, name] of [['', 'inicio'], ['registrar', 'registrar'], ['estatisticas', 'estatisticas'], ['comunidades', 'comunidades'], ['amigos', 'amigos'], ['conquistas', 'conquistas'], ['perfil', 'perfil']]) {
+test('histórico: filtros por livro, data e resultado', async () => {
+  await page.goto(`${app.origin}/#/leituras`);
+  await heading('Histórico de leituras');
+  const total = (text) => page.locator('.totals', { hasText: text }).waitFor();
+  await total('8 leituras');
+  const today = (await app.db.query('select private.today_for(id)::text as d from profiles')).rows[0].d;
+  await page.getByLabel('De', { exact: true }).fill(today);
+  await total('2 leituras');
+  await page.getByLabel('Livro').selectOption({ label: 'Mateus' });
+  await page.getByText('Nenhuma leitura com estes filtros.').waitFor();
+  await page.getByRole('button', { name: 'Limpar' }).click();
+  await total('8 leituras');
+  await app.shot(page, '14-historico');
+});
+
+test('celular, tablet e telas médias: sem rolagem lateral; "Mais" leva ao resto', async () => {
+  for (const width of [375, 820, 1000]) {
+  await page.setViewportSize({ width, height: 740 });
+  for (const [route, name] of [['', 'inicio'], ['registrar', 'registrar'], ['estatisticas', 'estatisticas'], ['leituras', 'historico'], ['comunidades', 'comunidades'], ['amigos', 'amigos'], ['conquistas', 'conquistas'], ['perfil', 'perfil']]) {
     await page.goto(`${app.origin}/#/${route}`);
     await page.locator('main h1').waitFor(); await page.waitForLoadState('networkidle');
-    await app.shot(page, `m-${name}`);
-    assert.ok(await app.overflow(page) <= 0, name);
+    if (width !== 1000 || name === 'inicio') await app.shot(page, `${width}-${name}`);
+    assert.ok(await app.overflow(page) <= 0, `${name} em ${width}`);
   }
+  }
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.getByRole('button', { name: 'Mais', exact: true }).click();
+  await app.shot(page, '375-mais');
+  await page.locator('dialog').getByRole('link', { name: 'Conquistas' }).click();
+  await heading('Conquistas');
+  assert.equal(await page.locator('dialog').count(), 0);
   await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test('baixar os próprios dados pede a senha', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${app.origin}/#/perfil`);
+  await page.getByRole('button', { name: 'Baixar dados' }).click();
+  const dialog = page.locator('dialog');
+  await dialog.getByLabel('Senha atual').fill('errada-123');
+  await dialog.getByRole('button', { name: 'Baixar dados' }).click();
+  await dialog.getByText('Senha incorreta.').waitFor();
+  await dialog.getByLabel('Senha atual').fill('senha-segura-1');
+  const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Baixar dados' }).click()]);
+  assert.match(file.suggestedFilename(), /^logos-meus-dados-\d{4}-\d\d-\d\d\.json$/);
+  const data = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.equal(data.conta.email, 'ana.rocha@example.test');
+  assert.ok(data.leituras.length >= 8);
+});
+
+test('trocar a senha exige a atual e desconecta os outros aparelhos', async () => {
+  // "ladrão": copia a sessão guardada no navegador
+  const stolen = await page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.endsWith('-auth-token'))[1]));
+  const api = (path, body, token = stolen.access_token, method = 'POST') => fetch(`${app.origin}/${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await api('rest/v1/rpc/get_me', {})).status, 200);
+  assert.equal((await api('auth/v1/user', { password: 'do-invasor-1' }, undefined, 'PUT')).status, 400);
+  await page.reload();
+  const form = page.locator('[data-form=password]');
+  await form.getByLabel('Senha atual').fill('errada-123');
+  await form.getByLabel('Nova senha').fill('senha-segura-2');
+  await form.getByRole('button', { name: 'Trocar senha' }).click();
+  await form.getByText('Senha incorreta.').waitFor();
+  await form.getByLabel('Senha atual').fill('senha-segura-1');
+  await form.getByRole('button', { name: 'Trocar senha' }).click();
+  await page.getByText('Senha alterada.').waitFor();
+  assert.equal((await api('rest/v1/rpc/get_me', {})).status, 400);
+  assert.equal((await api('auth/v1/token?grant_type=refresh_token', { refresh_token: stolen.refresh_token })).status, 400);
+  await page.getByRole('button', { name: 'Excluir conta' }).click();
+  const dialog = page.locator('dialog');
+  await dialog.getByLabel('Seu nome de usuário').fill('ana.rocha');
+  await dialog.getByLabel('Senha atual').fill('senha-segura-2');
+  await dialog.getByRole('button', { name: 'Excluir conta' }).click();
+  await dialog.getByText('há menos de 24 horas').waitFor();
+  await app.shot(page, '16-conta');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
 });
 
 test('sair, recuperar a senha e entrar com a nova', async () => {

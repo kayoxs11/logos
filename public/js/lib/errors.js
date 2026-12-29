@@ -53,6 +53,32 @@ const messages = {
   request_waiting: ['Esta pessoa já convidou você. Responda em "Convites recebidos".', 'username'],
   invalid_file: ['Não foi possível usar esta imagem. Envie-a novamente.'],
   image_type: ['Escolha uma imagem JPG, PNG ou WebP.'],
+  invalid_publisher: ['O nome da editora tem limite de 80 caracteres.', 'publisher'],
+  not_owner: ['Só a pessoa responsável pela comunidade pode fazer isso.'],
+  owner_must_transfer: ['Você é responsável pela comunidade. Passe a responsabilidade a outra pessoa antes.'],
+  invalid_slug: ['Use de 3 a 40 letras minúsculas, números e hifens.', 'slug'],
+  slug_taken: ['Este identificador já está em uso. Escolha outro.', 'slug'],
+  query_too_short: ['Digite pelo menos 3 caracteres.', 'username'],
+  self_block: ['Não é possível bloquear a si mesmo.'],
+  invalid_report: ['Não foi possível enviar a denúncia. Confira o motivo escolhido.', 'reason'],
+  too_many_reports: ['Você enviou muitas denúncias hoje. Tente de novo amanhã.'],
+  wrong_password: ['Senha incorreta.', 'current_password'],
+  username_mismatch: ['Digite o seu nome de usuário exatamente como aparece no perfil.', 'confirm_username'],
+  reauth_required: ['A confirmação da senha expirou. Digite-a novamente.', 'current_password'],
+  password_just_changed: ['Sua senha foi trocada há menos de 24 horas. Por segurança, isto só fica disponível depois desse prazo.'],
+  acceptance_required: ['Falta aceitar os documentos em vigor. Abra o Início para continuar.'],
+  documents_changed: ['Os documentos mudaram desde que você abriu esta página. Recarregue-a para ler a versão atual.'],
+  invalid_consent: ['Não foi possível registrar a escolha. Recarregue a página e tente de novo.'],
+  invalid_request: ['Descreva o pedido, com 10 a 2.000 caracteres.', 'message'],
+  too_many_requests: ['Você já enviou 5 solicitações hoje. Tente de novo amanhã.', 'message'],
+  images_remaining: ['Não foi possível apagar todas as suas imagens, então a conta foi mantida. Tente de novo em instantes.'],
+  // falhas técnicas: dizem o que aconteceu sem expor o banco
+  network: ['Sem conexão com o servidor. Verifique a internet e tente de novo.'],
+  outdated: ['Esta parte ainda não está disponível no servidor. O LOGOS está sendo atualizado.'],
+  timeout: ['O servidor demorou demais para responder. Tente de novo em instantes.'],
+  forbidden: ['O servidor não autorizou esta consulta. Saia da conta, entre novamente e tente de novo.'],
+  unavailable: ['O servidor está com problemas no momento. Tente de novo em instantes.'],
+  render: ['Os dados chegaram, mas não foi possível mostrá-los. Tente de novo; se continuar, avise quem cuida do LOGOS.'],
   // autenticação
   invalid_credentials: ['E-mail ou senha incorretos.', 'password'],
   user_already_exists: ['Já existe uma conta com este e-mail. Entre ou recupere a senha.', 'email'],
@@ -66,6 +92,13 @@ const messages = {
   signup_disabled: ['Novos cadastros estão desativados no momento.'],
 };
 
+// códigos do PostgREST e do Postgres → falhas técnicas acima
+const technical = {
+  PGRST202: 'outdated', PGRST205: 'outdated', 42883: 'outdated', '42P01': 'outdated', 42703: 'outdated',
+  57014: 'timeout', PGRST003: 'timeout', 42501: 'forbidden',
+};
+export const isDev = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
+
 export class AppError extends Error {
   constructor(code, detail = '') {
     const [text, field] = messages[code] ?? ['Não foi possível concluir. Tente novamente em instantes.'];
@@ -74,14 +107,24 @@ export class AppError extends Error {
   }
 }
 
-export function toAppError(error) {
+/** Em desenvolvimento, tudo; em produção, só a operação e o código, sem dados nem estrutura do banco. */
+function report(error, raw, status) {
+  const source = raw?.code ?? raw?.error_code ?? raw?.name ?? 'desconhecido';
+  error.diagnostic = [error.operation ?? 'tela', source, isDev && raw?.message].filter(Boolean).join(' | ');
+  if (isDev) console.error(`[LOGOS] ${error.diagnostic}`, { status, details: raw?.details, hint: raw?.hint }, raw);
+  else console.error(`[LOGOS] ${error.diagnostic}`);
+  return error;
+}
+
+/** `operation`: a função do banco chamada; ausente quando o erro nasceu na tela. */
+export function toAppError(error, { operation, status } = {}) {
   if (error instanceof AppError) return error;
   // P0001 = regra de negócio: o código vem na mensagem
   const code = error?.code === 'P0001' ? error.message : (error?.code || error?.error_code);
-  if (messages[code] || error?.code === 'P0001') return new AppError(code, error.details);
-  if (/fetch|network/i.test(error?.message ?? '') || error?.name === 'AuthRetryableFetchError') {
-    const e = new AppError('network'); e.message = 'Sem conexão com o servidor. Verifique a internet e tente de novo.'; e.known = true; return e;
-  }
-  console.error(error);
-  return new AppError(code ?? 'unknown');
+  if (error?.code === 'P0001' || (messages[code] && !technical[code])) return new AppError(code, error.details);
+  let kind = technical[code];
+  if (!kind && (/fetch|network/i.test(error?.message ?? '') || error?.name === 'AuthRetryableFetchError')) kind = 'network';
+  if (!kind && status >= 500) kind = 'unavailable';
+  if (!kind && !code && (error instanceof TypeError || error instanceof ReferenceError)) kind = 'render';
+  return report(Object.assign(new AppError(kind ?? code ?? 'unknown'), { operation }), error, status);
 }

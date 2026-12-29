@@ -2,6 +2,8 @@ import { toAppError } from '../lib/errors.js';
 
 const config = window.LOGOS_CONFIG ?? {};
 export const isConfigured = Boolean(config.supabaseUrl && config.supabaseKey);
+/** Contato de privacidade, definido em LOGOS_PRIVACY_CONTACT. */
+export const privacyContact = config.privacyContact || null;
 export const isLocal = Boolean(config.local);
 
 export const client = isConfigured
@@ -10,8 +12,8 @@ export const client = isConfigured
 
 /** Toda leitura e escrita passa por funções do banco, que validam e autorizam. */
 export async function rpc(name, args) {
-  const { data, error } = await client.rpc(name, args);
-  if (error) throw toAppError(error);
+  const { data, error, status } = await client.rpc(name, args);
+  if (error) throw toAppError(error, { operation: name, status });
   return data;
 }
 

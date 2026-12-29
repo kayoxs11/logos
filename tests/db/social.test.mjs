@@ -27,7 +27,7 @@ test('criar, entrar por código, sair', async () => {
   assert.equal(view.members.length, 3);
   assert.equal(view.is_admin, false);
   await outsider.call('leave_community', { p_id: id });
-  await assert.rejects(admin.call('leave_community', { p_id: id }), code('last_admin'));
+  await assert.rejects(admin.call('leave_community', { p_id: id }), code('owner_must_transfer'));
   const fresh = await admin.call('regenerate_invite_code', { p_id: id });
   await assert.rejects(outsider.call('join_community_by_code', { p_code: invite }), code('invalid_invite_code'));
   assert.notEqual(fresh, invite);
@@ -37,15 +37,17 @@ test('só administradores administram', async () => {
   const { id, people: [admin, a, b] } = await setup(3);
   await assert.rejects(a.call('remove_member', { p_id: id, p_user: b.id }), code('not_admin'));
   await assert.rejects(a.call('update_community', { p_id: id, p: { name: 'Tomada' } }), code('not_admin'));
-  await assert.rejects(a.call('set_member_role', { p_id: id, p_user: a.id, p_role: 'admin' }), code('not_admin'));
-  await assert.rejects(a.call('delete_community', { p_id: id }), code('not_admin'));
+  await assert.rejects(a.call('set_member_role', { p_id: id, p_user: a.id, p_role: 'admin' }), code('not_owner'));
+  await assert.rejects(a.call('delete_community', { p_id: id }), code('not_owner'));
   await assert.rejects(a.call('regenerate_invite_code', { p_id: id }), code('not_admin'));
   await admin.call('remove_member', { p_id: id, p_user: b.id });
   await assert.rejects(b.call('get_community', { p_id: id }), code('community_not_found'));
   await admin.call('set_member_role', { p_id: id, p_user: a.id, p_role: 'admin' });
   await assert.rejects(a.call('remove_member', { p_id: id, p_user: admin.id }), code('member_is_admin'));
+  await assert.rejects(a.call('transfer_ownership', { p_id: id, p_user: a.id }), code('not_owner'));
+  await admin.call('transfer_ownership', { p_id: id, p_user: a.id });
   await admin.call('leave_community', { p_id: id });
-  await assert.rejects(a.call('set_member_role', { p_id: id, p_user: a.id, p_role: 'member' }), code('last_admin'));
+  await assert.rejects(a.call('set_member_role', { p_id: id, p_user: a.id, p_role: 'member' }), code('owner_must_transfer'));
   await a.call('leave_community', { p_id: id }); // última pessoa encerra
   assert.equal((await db.query('select 1 from communities where id=$1', [id])).rows.length, 0);
 });

@@ -19,7 +19,7 @@ export function publicConfig() {
   const url = (process.env.SUPABASE_URL ?? '').trim();
   const key = (process.env.SUPABASE_PUBLISHABLE_KEY ?? '').trim();
   assertPublicKey(key);
-  return { supabaseUrl: url, supabaseKey: key, realtime: true };
+  return { supabaseUrl: url, supabaseKey: key, realtime: true, privacyContact: (process.env.LOGOS_PRIVACY_CONTACT ?? '').trim() };
 }
 
 export function assertPublicKey(key) {
@@ -29,6 +29,16 @@ export function assertPublicKey(key) {
     throw new Error('SUPABASE_PUBLISHABLE_KEY contém uma chave secreta. Use a chave publishable (ou anon).');
   }
 }
+
+/** Avisa se o banco não tem a função mais nova que esta interface usa. Sem login, a resposta é sempre uma recusa: nada é lido. */
+export async function outdatedDatabase({ supabaseUrl, supabaseKey }) {
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/get_privacy`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(5000),
+      headers: { apikey: supabaseKey, 'content-type': 'application/json' } });
+    return (await res.json()).code === 'PGRST202';
+  } catch { return false; } // sem rede não dá para saber
+}
+export const outdatedWarning = 'ATENÇÃO: o banco configurado no .env ainda não recebeu todas as migrations. Partes do LOGOS não vão funcionar. Veja docs/producao.md.';
 
 export const configScript = (config) => `window.LOGOS_CONFIG = ${JSON.stringify(config)};\n`;
 

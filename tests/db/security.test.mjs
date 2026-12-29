@@ -19,7 +19,7 @@ const denied = /permission denied/;
 test('toda tabela pública tem RLS ligada', async () => {
   const { rows } = await db.query(`select relname from pg_class where relnamespace='public'::regnamespace and relkind='r' and not relrowsecurity`);
   assert.deepEqual(rows, []);
-  assert.equal(tables.length, 17);
+  assert.equal(tables.length, 20);
 });
 
 test('anônimo não lê nem escreve tabela alguma', async () => {
@@ -39,7 +39,7 @@ test('usuário autenticado não escreve direto em tabela alguma', async () => {
 
 test('cada pessoa lê só as próprias linhas', async () => {
   for (const [t, col] of [['profiles', 'id'], ['bible_editions', 'user_id'], ['reading_sessions', 'user_id'],
-    ['session_evaluations', 'user_id'], ['reading_goals', 'user_id'], ['user_xp_transactions', 'user_id'],
+    ['reading_goals', 'user_id'], ['user_xp_transactions', 'user_id'],
     ['user_achievements', 'user_id'], ['notifications', 'user_id']]) {
     const { rows } = await asUser(db, b.id, (tx) => tx.query(`select ${col} as owner from public.${t}`));
     assert.ok(rows.length > 0, t);
@@ -49,11 +49,12 @@ test('cada pessoa lê só as próprias linhas', async () => {
 
 test('comunidade alheia é invisível pela tabela, inclusive o código', async () => {
   for (const t of ['communities', 'community_members', 'community_challenges', 'challenge_participants', 'community_invitations']) {
-    const { rows } = await asUser(db, b.id, (tx) => tx.query(`select * from public.${t}`));
+    const { rows } = await asUser(db, b.id, (tx) => tx.query(`select ${t === 'communities' ? 'id' : '*'} from public.${t}`));
     assert.equal(rows.length, 0, t);
   }
-  const own = await asUser(db, a.id, (tx) => tx.query('select * from public.communities'));
+  const own = await asUser(db, a.id, (tx) => tx.query('select id, slug from public.communities'));
   assert.equal(own.rows.length, 1);
+  await assert.rejects(asUser(db, a.id, (tx) => tx.query('select invite_code from public.communities')), denied);
 });
 
 test('schema private e configuração da pontuação são inacessíveis', async () => {
@@ -66,7 +67,7 @@ test('schema private e configuração da pontuação são inacessíveis', async 
 test('anônimo só chama as funções abertas; as demais exigem sessão', async () => {
   const { rows } = await db.query(`select proname from pg_proc where pronamespace='public'::regnamespace
     and has_function_privilege('anon', oid, 'execute') order by 1`);
-  assert.deepEqual(rows.map((r) => r.proname), ['get_reference', 'username_available']);
+  assert.deepEqual(rows.map((r) => r.proname), ['get_reference', 'unsubscribe', 'username_available']);
   await assert.rejects(rpc(db, null, 'get_me'), denied);
 });
 
@@ -89,4 +90,23 @@ test('Storage: só na própria pasta', async () => {
   await assert.rejects(put(b, `${a.id}/outra.webp`), /row-level security/);
   await assert.rejects(b.call('update_profile', { p: { avatar_path: `${a.id}/foto.webp` } }), code('invalid_file'));
   await assert.rejects(b.call('update_profile', { p: { avatar_path: `${b.id}/../x` } }), code('invalid_file'));
+});
+
+test('auditoria e entradas da avaliação não são legíveis pelo cliente', async () => {
+  for (const t of ['audit_logs', 'session_evaluations']) {
+    await assert.rejects(asUser(db, a.id, (tx) => tx.query(`select * from public.${t}`)), denied, t);
+  }
+  const id = (await a.call('list_readings')).items[0].id;
+  const detail = JSON.stringify(await a.call('get_reading', { p_id: id }));
+  assert.doesNotMatch(detail, /reason_codes|sigma|expected_minutes|history_/);
+});
+
+test('bloqueios e denúncias são visíveis só para quem fez', async () => {
+  const c = await createUser(db);
+  await c.call('block_user', { p_user: b.id });
+  await c.call('submit_report', { p: { target_type: 'user', target_id: b.id, reason: 'spam' } });
+  for (const t of ['user_blocks', 'reports']) {
+    assert.equal((await asUser(db, b.id, (tx) => tx.query(`select * from public.${t}`))).rows.length, 0, t);
+    assert.equal((await asUser(db, c.id, (tx) => tx.query(`select * from public.${t}`))).rows.length, 1, t);
+  }
 });

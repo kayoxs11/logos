@@ -10,7 +10,7 @@ export function readingForm(root, { me, reference, coverage, session, submitLabe
   const archived = session && !me.editions.some((e) => e.id === session.edition_id);
   const next = !session && coverage?.bookmark; const s = session ?? {};
   mount(root, html`<div class="register"><form class="form two panel">
-    ${field({ name: 'edition_id', label: 'Bíblia', className: 'full', options: [archived ? option(session.edition_id, `${session.edition} (arquivada)`, true) : '', me.editions.map((e) => option(e.id, e.name === `Minha ${e.translation_code}` ? e.translation : `${e.name} (${e.translation_code})`, e.id === currentEdition))] })}
+    ${field({ name: 'edition_id', label: 'Bíblia', className: 'full', options: [archived ? option(session.edition_id, `${session.edition} (arquivada)`, true) : '', me.editions.map((e) => option(e.id, e.name === `Minha ${e.translation_code}` ? e.translation : `${e.name} (${[e.translation_code, e.publisher].filter(Boolean).join(', ')})`, e.id === currentEdition))] })}
     ${field({ name: 'book_id', label: 'Livro', className: 'full', options: [], attrs: html`required` })}
     ${field({ name: 'page_start', label: 'Página inicial', type: 'number', value: s.page_start, attrs: html`required min="1" max="10000" step="1" inputmode="numeric"`, hint: next ? `Você parou na página ${number(next.page)}.` : null })}
     ${field({ name: 'page_end', label: 'Página final', type: 'number', value: s.page_end, attrs: html`required min="1" max="10000" step="1" inputmode="numeric"` })}

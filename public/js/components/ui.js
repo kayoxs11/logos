@@ -1,5 +1,5 @@
 import { $, $$, html, mount } from '../lib/html.js';
-import { toAppError } from '../lib/errors.js';
+import { isDev, toAppError } from '../lib/errors.js';
 import { initials, percent } from '../lib/format.js';
 import { imageUrl } from '../services/api.js';
 
@@ -14,13 +14,25 @@ export async function attempt(work, success) {
   try { await work(); if (success) toast(success); return true; } catch (error) { toast(toAppError(error).message, true); return false; }
 }
 export const skeleton = () => html`<div class="skeleton" role="status"><span class="sr">Carregando…</span><i></i><i></i><i></i></div>`;
+const diagnostic = (error) => (isDev && error.diagnostic ? html`<p class="small" style="overflow-wrap:anywhere">Diagnóstico, visível só em desenvolvimento: ${error.diagnostic}</p>` : '');
 export const failure = (error) => html`<section class="panel empty"><h1>Não foi possível abrir esta página</h1><p>${error.message}</p>
-  <button class="btn" data-do="retry">Tentar novamente</button></section>`;
+  ${diagnostic(error)}<button class="btn" data-do="retry">Tentar novamente</button></section>`;
+/** Uma parte independente da página: se falhar, só ela mostra o erro, com nova tentativa. */
+export async function part(box, work) {
+  try { await work(box); } catch (raw) {
+    const error = toAppError(raw);
+    if (error.code === 'not_authenticated') throw error;
+    mount(box, html`<div class="empty" role="alert"><p>${error.message}</p>${diagnostic(error)}<button class="btn sm" data-part-retry>Tentar novamente</button></div>`);
+    $('[data-part-retry]', box).addEventListener('click', () => attempt(() => part(box, work)));
+  }
+}
 
 // ------------------------------------------------------------------- pessoas
-export const avatar = (person, extra = '') => {
+// a imagem vem ao lado do nome, por isso é decorativa; `label` é para quando estiver sozinha.
+// crossorigin: sem credenciais, o navegador não aceita cookies do servidor de imagens.
+export const avatar = (person, extra = '', label = '') => {
   const url = imageUrl(person.avatar_path ?? person.image_path);
-  return html`<span class="avatar ${extra}" aria-hidden="true">${url ? html`<img src="${url}" alt="" loading="lazy">` : initials(person.full_name ?? person.name)}</span>`;
+  return html`<span class="avatar ${extra}" ${label ? html`role="img" aria-label="${label}"` : html`aria-hidden="true"`}>${url ? html`<img src="${url}" alt="" loading="lazy" crossorigin="anonymous">` : initials(person.full_name ?? person.name)}</span>`;
 };
 export const meter = (value, target, label) => {
   const p = percent(value, target);
@@ -41,6 +53,9 @@ export function field({ name, label, type = 'text', value = '', hint, optional, 
 export const option = (value, label, selected) => html`<option value="${value}" ${selected ? html`selected` : ''}>${label}</option>`;
 export const check = (name, label, hint, checked) => html`<label class="check"><input type="checkbox" name="${name}" ${checked ? html`checked` : ''}>
   <span><b>${label}</b>${hint}</span></label>`;
+
+/** Caixa de autorização: desmarcada, com erro próprio e texto que pode conter links. */
+export const consentCheck = (name, text, required) => html`<div><label class="check consent"><input type="checkbox" id="f-${name}" name="${name}" aria-describedby="f-${name}-e" ${required ? html`required` : ''}><span>${text}</span></label><p class="error" id="f-${name}-e" hidden></p></div>`;
 
 function showFieldError(form, name, message) {
   const input = form.elements[name]; const box = $(`#f-${name}-e`, form);
@@ -79,6 +94,7 @@ export function bindForm(form, submit) {
 }
 function explain(el) {
   const v = el.validity;
+  if (v.valueMissing && el.type === 'checkbox') return 'Marque esta opção para continuar.';
   if (v.valueMissing) return 'Preencha este campo.';
   if (v.typeMismatch) return 'Informe um e-mail válido, como nome@exemplo.com.';
   if (v.tooShort) return `Use pelo menos ${el.minLength} caracteres.`;

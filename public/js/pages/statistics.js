@@ -1,12 +1,12 @@
 import { $, actions, html, mount } from '../lib/html.js';
-import { dateLong, dateShort, duration, goalValue, monthShort, monthYear, number, oneDecimal, plural } from '../lib/format.js';
+import { dateLong, dateShort, duration, goalCurrent, goalPercent, goalTarget, monthShort, monthYear, number, oneDecimal, plural } from '../lib/format.js';
 import { api } from '../services/api.js';
 import { calendar } from '../components/calendar.js';
 import { bindTips, columns, line, weekCells } from '../components/charts.js';
 import { readingList } from '../components/readings.js';
 import { attempt, pressOnly, segmented } from '../components/ui.js';
 
-const PAGE = 10;
+const PAGE = 6;
 const daily = (s) => { const total = s.daily.reduce((n, d) => n + d.minutes, 0);
   return html`<p class="small">${total ? `${duration(total)} no período` : 'Sem leituras neste período'}</p>${columns({ title: 'Tempo de leitura por dia', head: ['Dia', 'Tempo'], format: (v) => `${number(v)} min`,
     items: s.daily.map((d) => ({ label: dateShort(d.day), full: dateLong(d.day), value: d.minutes, text: duration(d.minutes), on: d.day === s.today })) })}`; };
@@ -26,18 +26,12 @@ export default async function statistics(root, { isCurrent }) {
       <section class="panel"><h2>Dias de leitura por semana</h2>${weekCells({ title: 'Dias de leitura por semana', head: ['Semana', 'Dias'], items: s.weekly.map((w, i) => ({ ...week(w, i === last), value: w.active_days, text: plural(w.active_days, 'dia', 'dias') })) })}</section>
       <section class="panel"><h2>Evolução mensal</h2><p class="small">Horas de leitura por mês</p>${line({ title: 'Horas de leitura por mês', head: ['Mês', 'Tempo'], format: (v) => `${oneDecimal(v)} h`, items: s.monthly.map((m, i) => ({ label: monthShort(m.month), full: monthYear(m.month), value: m.minutes / 60, text: duration(m.minutes), on: i === s.monthly.length - 1 })) })}</section>
       <section class="panel"><h2>Meta semanal</h2>${withGoal.length ? html`<p class="small">Quanto da meta você alcançou; a linha tracejada marca 100%</p>${columns({ title: 'Meta semanal alcançada', head: ['Semana', 'Alcançado'], format: (v) => `${number(v)}%`, reference: 100,
-        items: s.weekly.map((w, i) => { const p = w.goal ? Math.round((w.goal.value / w.goal.target) * 100) : 0; return { ...week(w, i === last), value: Math.min(p, 200), text: w.goal ? `${p}% (${goalValue(w.goal.metric, w.goal.value)} de ${goalValue(w.goal.metric, w.goal.target)})` : 'Sem meta definida' }; }) })}` : html`<p>Defina uma meta semanal no <a href="#/perfil">perfil</a>.</p>`}</section>
+        items: s.weekly.map((w, i) => { const p = !w.goal ? 0 : w.goal.metric === 'both' ? goalPercent(w.goal) : Math.round((w.goal.value / w.goal.target) * 100); return { ...week(w, i === last), value: Math.min(p, 200), text: w.goal ? `${p}% (${goalCurrent(w.goal)} de ${goalTarget(w.goal)})` : 'Sem meta definida' }; }) })}` : html`<p>Defina uma meta semanal no <a href="#/perfil">perfil</a>.</p>`}</section>
       <section class="panel" data-calendar></section>
-      <section class="panel"><h2>Histórico de leituras</h2><div data-history>${history.total ? readingList(history.items, d.today) : html`<div class="empty"><p>Nenhuma leitura registrada ainda.</p><a class="btn sm" href="#/registrar">Registrar leitura</a></div>`}</div>
-        ${history.total > PAGE ? html`<p style="margin-top:1rem"><button class="btn sm" data-do="more">Mostrar mais</button></p>` : ''}</section></div></div>`);
+      <section class="panel"><div class="between"><h2>Leituras recentes</h2><a class="small" href="#/leituras">Histórico completo</a></div><div>${history.total ? readingList(history.items, d.today) : html`<div class="empty"><p>Nenhuma leitura registrada ainda.</p><a class="btn sm" href="#/registrar">Registrar leitura</a></div>`}</div></section></div></div>`);
   bindTips(root);
-  let shown = history.items;
   actions(root, {
     days: (el) => attempt(async () => { const next = await api.statistics(Number(el.dataset.value)); pressOnly(el); const box = $('[data-daily]', root); mount(box, daily(next)); bindTips(box); }),
-    more: (el) => attempt(async () => {
-      const next = await api.readings(PAGE, shown.length); shown = [...shown, ...next.items];
-      mount($('[data-history]', root), readingList(shown, d.today)); if (shown.length >= next.total || !next.items.length) el.remove();
-    }),
   });
   await calendar($('[data-calendar]', root), d.today);
 }

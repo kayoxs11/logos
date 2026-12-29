@@ -17,11 +17,9 @@ Abra http://localhost:5174. Esse modo usa um Postgres embutido (PGlite) com as m
 
 1. Crie um projeto em supabase.com.
 2. Aplique as migrations de `supabase/migrations`, na ordem. Pela CLI: `npx supabase login`, `npx supabase link --project-ref SEU_REF`, `npx supabase db push --remote`. Ou cole cada arquivo no SQL Editor.
-3. Em **Authentication → URL Configuration**, defina o Site URL e inclua nos Redirect URLs `http://localhost:5173/**` e `https://SEU-DOMINIO/**`.
-4. Em **Authentication → Providers → Email**, use senha mínima de 8 caracteres e decida se exige confirmação de e-mail (recomendado).
-5. Configure um SMTP próprio antes de abrir ao público; o envio padrão do Supabase tem limite baixo.
-6. Copie `.env.example` para `.env` e preencha a URL e a chave **publishable**. Nunca use a chave secret/service_role: o projeto se recusa a iniciar com ela.
-7. `npm run dev` abre em http://localhost:5173. `npm run build` gera `dist/`, que pode ir para qualquer hospedagem estática.
+3. Configure autenticação, e-mail e domínio como descrito em [docs/producao.md](docs/producao.md).
+4. Copie `.env.example` para `.env` e preencha a URL e a chave **publishable**. Nunca use a chave secret/service_role: o projeto se recusa a iniciar com ela.
+5. `npm run dev` abre em http://localhost:5173. `npm run build` gera `dist/`, que pode ir para qualquer hospedagem estática.
 
 O bucket `images` e suas políticas são criados pelas migrations.
 
@@ -29,7 +27,11 @@ O bucket `images` e suas políticas são criados pelas migrations.
 
 ```
 npm test           # unidade + banco (regras, pontuação, RLS)
+npm run bench      # desempenho com comunidades simuladas
 npm run test:e2e   # navegador; usa o Edge instalado. Para o Chrome: LOGOS_BROWSER=chrome
+npm run test:e2e:a11y  # só acessibilidade
+npm run legal      # confere os documentos legais e lista o que falta preencher
+npm run licenses   # refaz o inventário de licenças
 ```
 
 ## Organização
@@ -40,7 +42,8 @@ npm run test:e2e   # navegador; usa o Edge instalado. Para o Chrome: LOGOS_BROWS
 | `public/js/services` | Única camada que fala com o Supabase |
 | `public/js/pages`, `components`, `lib` | Telas, componentes reutilizáveis, utilitários puros |
 | `public/css` | Identidade visual (variáveis em `base.css`) |
-| `scripts` | Servidor local, build e cópia de `public/vendor` |
+| `public/legal` | Política de Privacidade e Termos de Uso, um arquivo por versão |
+| `scripts` | Servidor local, build, documentos legais, licenças e cópia de `public/vendor` |
 | `tests` | Unidade, banco e navegador |
 
 O navegador não tem permissão de escrita em nenhuma tabela. Tudo passa por funções do banco que identificam a pessoa pelo token.
@@ -49,22 +52,48 @@ O navegador não tem permissão de escrita em nenhuma tabela. Tudo passa por fun
 
 `private.evaluate_session` é uma função pura e determinística:
 
-1. **Ritmo esperado.** Parte de uma referência (2,5 min por página) e migra para o ritmo da pessoa naquela edição, com média ponderada em escala logarítmica.
-2. **Desvio.** Mede a distância entre o ritmo informado e o esperado. Ler devagar pesa metade. Ritmos abaixo de 0,4 min por página perdem nota rapidamente.
-3. **Reincidência.** Três ou mais sessões em revisão em 14 dias reduzem a nota, só de sessões já fora do padrão.
-4. **Nota de 0 a 100.** De 70 em diante, XP integral; de 30 a 69, parcial; abaixo de 30, "revisar dados", com XP mínimo ou zero e sem contar para metas, sequência e comunidade.
-5. **XP.** 10 pela primeira sessão do dia (mínimo de 5 minutos) + 3 por página ainda não registrada nos últimos 3 dias, até 300 por dia.
+1. **Ritmo esperado.** Parte de uma referência e migra, sessão a sessão, para o ritmo da pessoa naquela edição.
+2. **Começo tolerante.** As primeiras sessões têm margem maior, porque ainda não há histórico para comparar.
+3. **Desvio.** Compara o ritmo informado com o esperado. Ler devagar pesa menos do que ler rápido demais.
+4. **Hábito.** Duração incomum, muitas sessões no mesmo dia e revisões recentes só reforçam um desvio de ritmo; sozinhas, não tiram XP.
+5. **Resultado.** A nota de plausibilidade define o multiplicador: XP integral, parcial ou "conferir dados".
+6. **XP.** Um valor pela primeira sessão do dia e um por página nova, com teto diário.
 
-Outras regras: leituras lançadas mais de 7 dias depois entram no histórico sem XP nem sequência; duas correções em até 7 dias recalculam por inteiro, e depois disso o XP pode cair, mas não subir.
+Cada avaliação fica em `session_evaluations` com entradas, nota, códigos de motivo e versão da configuração. A tabela não é legível pelo aplicativo, que mostra só a explicação em português. O XP é um livro-razão (`user_xp_transactions`) com chave de idempotência, que só recebe lançamentos de ajuste. Correções são reavaliadas no servidor; dias depois, o XP pode cair, mas não subir.
 
-Cada avaliação fica em `session_evaluations` com entradas, resultado e versão da configuração. O XP é um livro-razão (`user_xp_transactions`) que só recebe lançamentos de ajuste. Os parâmetros ficam em `private.scoring_config`: para mudar, desative a versão atual e insira outra. Um detector de anomalias futuro entra pelo parâmetro `p_external_factor`.
+Os parâmetros ficam em `private.scoring_config`: para mudar, use `private.set_scoring` ([como](docs/producao.md)). Os valores iniciais estão nas migrations; em produção, ajuste-os direto no banco. Um detector de anomalias futuro entra pelo parâmetro `p_external_factor`.
 
 A avaliação mede consistência estatística. Não prova que alguém leu.
 
-## Limites da versão 1.0
+## Moderação
 
+Denúncias chegam à tabela `reports` e o histórico de alterações à `audit_logs`. Não há tela para isso: consulte pelo painel do Supabase.
+
+## Privacidade
+
+Contas novas não mostram o progresso a ninguém. O cadastro pede aceite dos termos e uma autorização separada para os registros de leitura; novidades por e-mail são opcionais. No perfil, a pessoa vê o que está guardado, baixa, corrige, retira autorizações e exclui a conta. Não há rastreadores nem cookies opcionais.
+
+- [Privacidade](docs/privacidade.md): inventário, terceiros, solicitações, lista jurídica e situação de cada item
+- [Retenção de dados](docs/retencao-de-dados.md)
+- [Termos e versões](docs/termos.md)
+- [Acessibilidade](docs/acessibilidade.md)
+- [Licenças de código aberto](docs/open-source-licenses.md)
+
+## Quando algo falha
+
+Cada página carrega suas partes em separado (`part`, em `components/ui.js`): uma consulta que falha mostra o erro e "Tentar novamente" só naquele quadro. `lib/errors.js` traduz códigos técnicos em mensagens. Em `localhost`, a tela e o console mostram a operação e o erro completo; em outros endereços, o console recebe só a operação e o código.
+
+## Atualizar da versão 1.0
+
+As migrations `20261230*` e `20261231*` preservam os dados e devem ser aplicadas **antes** de publicar a interface nova. Backup, conferência e recuperação: [docs/producao.md](docs/producao.md).
+
+## Limites da versão 2.3
+
+- **Ainda não deve ser aberto ao público.** A política e os termos são rascunhos com trechos por preencher, e faltam as regras para menores e a [revisão jurídica](docs/privacidade.md).
+- Solicitações de privacidade são respondidas pelo SQL Editor, sem aviso automático. A limpeza de dados antigos precisa ser agendada.
+- A proteção da troca de senha depende de uma opção no painel do Supabase ([passo 3](docs/producao.md)).
+- Denúncias não geram aviso: é preciso consultar a tabela `reports`.
+- Instalável como PWA, com ícones provisórios (`npm run icons`), sem funcionamento offline nem push. Lembretes de meta só aparecem quando a pessoa abre o LOGOS.
 - A competição **entre** comunidades não existe; só rankings e desafios dentro de cada uma.
-- Os rankings são calculados na hora. Para comunidades com milhares de pessoas, será preciso uma tabela agregada.
-- Instalável como PWA básico (manifesto), mas sem funcionamento offline, push nem ícones PNG para iOS.
-- Não há exclusão de conta nem exportação de dados pela interface, recomendadas pela LGPD antes de abrir ao público.
-- Os totais da comunidade e desafios coletivos em grupos muito pequenos permitem deduzir a leitura individual.
+- O ranking mostra as 100 primeiras pessoas e a própria. A página da comunidade traz a lista completa de pessoas: com milhares de membros, será preciso paginar.
+- Totais e desafios coletivos em grupos muito pequenos permitem deduzir a leitura individual.

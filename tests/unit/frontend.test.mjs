@@ -27,6 +27,23 @@ test('erros do servidor viram texto e campo', () => {
   assert.ok(e instanceof AppError); assert.equal(e.field, 'page_end'); assert.match(e.message, /1–1200/);
   assert.match(toAppError(new TypeError('Failed to fetch')).message, /Sem conexão/);
 });
+test('falhas técnicas: mensagem específica, sem mostrar nem registrar a estrutura do banco', (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const cases = [
+    [{ code: 'PGRST202', message: 'Could not find the function public.get_blocked_users' }, 404, 'outdated'],
+    [{ code: '42501', message: 'permission denied for table segredo' }, 403, 'forbidden'],
+    [{ code: '57014', message: 'canceling statement' }, 500, 'timeout'],
+    [{ code: 'XX000', message: 'tabela segredo', details: 'linha 1' }, 500, 'unavailable'],
+    [new TypeError("Cannot read properties of undefined (reading 'days')"), undefined, 'render'],
+  ];
+  for (const [raw, status, kind] of cases) {
+    const e = toAppError(raw, { operation: 'op_x', status });
+    assert.equal(e.code, kind); assert.equal(e.operation, 'op_x'); assert.ok(e.known);
+    assert.doesNotMatch(e.message, /segredo|public\.|undefined/);
+  }
+  assert.equal(log.mock.callCount(), cases.length, 'nenhuma falha é engolida');
+  for (const { arguments: args } of log.mock.calls) { assert.equal(args.length, 1); assert.match(args[0], /op_x/); assert.doesNotMatch(args[0], /segredo|linha 1/); }
+});
 test('todo código de erro do banco tem mensagem em português', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const dir = new URL('../../supabase/migrations/', import.meta.url);
