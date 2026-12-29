@@ -1,0 +1,142 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp } from '../support/browser.mjs';
+import { addDays } from '../support/db.mjs';
+
+let app; let page;
+before(async () => { app = await startApp(); page = await app.open(); });
+after(() => app?.stop());
+const heading = (name) => page.getByRole('heading', { level: 1, name }).waitFor();
+
+test('cadastro valida os campos e entra', async () => {
+  await page.goto(`${app.origin}/#/perfil`);
+  await heading('Entrar'); // rota protegida
+  await app.shot(page, '01-entrar');
+  await page.getByRole('link', { name: 'Criar conta' }).click();
+  await heading('Criar conta');
+  await page.getByRole('button', { name: 'Criar conta' }).click();
+  assert.ok(await page.getByText('Preencha este campo.').count() >= 4);
+  await app.shot(page, '02-cadastro');
+  await app.signUp(page, { name: 'Ana Beatriz Rocha', username: 'ana.rocha' });
+  await heading('Olá, Ana');
+  await app.shot(page, '03-inicio-vazio');
+});
+
+test('configura a edição', async () => {
+  await page.goto(`${app.origin}/#/perfil`);
+  await page.getByRole('button', { name: 'Editar Minha ARA' }).click();
+  await page.getByLabel('Como você a chama').fill('Bíblia de estudo');
+  await page.getByLabel('Última página do texto').fill('1200');
+  await page.getByRole('button', { name: 'Salvar edição' }).click();
+  await page.getByText('Páginas 1 a 1.200').waitFor();
+});
+
+test('registra uma leitura validada', async () => {
+  await page.goto(`${app.origin}/#/registrar`);
+  await page.getByLabel('Página inicial').fill('12');
+  await page.getByLabel('Página final').fill('25');
+  await page.getByLabel('Duração em minutos').fill('35');
+  await page.getByText('2,5 min por página').waitFor();
+  await app.shot(page, '04-registrar');
+  await page.getByRole('button', { name: 'Salvar leitura' }).click();
+  await heading('Sessão validada');
+  await page.getByText('+52 XP').waitFor();
+  await page.getByText('Conquista: No princípio').waitFor();
+  await app.shot(page, '05-resultado');
+});
+
+test('erros do servidor aparecem no campo; duplicata é recusada', async () => {
+  await app.read(page, { from: 1190, to: 1210, minutes: 40 });
+  await page.getByText('Sua edição vai das páginas 1–1200').waitFor();
+  await app.read(page, { from: 30, to: 20, minutes: 40 });
+  await page.getByText('A página final não pode ser menor').waitFor();
+  await app.read(page, { from: 12, to: 25, minutes: 35 });
+  await page.getByText('Você já registrou estas páginas nesta data.').waitFor();
+});
+
+test('sobreposição abre confirmação de releitura', async () => {
+  await app.read(page, { from: 20, to: 30, minutes: 28 });
+  await page.getByRole('heading', { name: 'Você releu estas páginas?' }).waitFor();
+  await app.shot(page, '06-releitura');
+  await page.getByRole('button', { name: 'Sim, foi uma releitura' }).click();
+  await heading('Sessão validada');
+  await page.getByText('+15 XP').waitFor();
+});
+
+test('dados implausíveis pedem revisão e podem ser corrigidos', async () => {
+  await app.read(page, { from: 40, to: 80, minutes: 4, 'Anotações (opcional)': '<img src=x onerror=alert(1)>' });
+  await heading('Precisamos revisar os dados desta leitura');
+  await app.shot(page, '07-revisao');
+  await page.getByRole('link', { name: 'Conferir os dados' }).click();
+  await heading('Corrigir leitura');
+  assert.equal(await page.getByLabel('Anotações').inputValue(), '<img src=x onerror=alert(1)>');
+  await app.shot(page, '08-corrigir');
+  await page.getByLabel('Duração em minutos').fill('90');
+  await page.getByRole('button', { name: 'Salvar correção' }).click();
+  await heading('Sessão validada');
+});
+
+test('início, estatísticas e conquistas refletem os registros', async () => {
+  const id = (await app.db.query('select id from profiles')).rows[0].id;
+  const today = (await app.db.query('select private.today_for($1)::text as d', [id])).rows[0].d;
+  for (let i = 1; i <= 6; i++) await app.read(page, { from: 100 + i * 12, to: 108 + i * 12, minutes: 14 + i * 4, 'Data da leitura': addDays(today, -i) }).then(() => heading('Sessão validada'));
+  await page.goto(`${app.origin}/#/`); await heading('Olá, Ana');
+  await page.locator('.cal').waitFor();
+  assert.equal(await page.locator('.facts dd').first().textContent(), '7 dias');
+  await app.shot(page, '09-inicio');
+  await page.getByRole('link', { name: 'Estatísticas' }).click();
+  await heading('Estatísticas');
+  await page.locator('.cal').waitFor();
+  await page.locator('.bar.on').first().hover();
+  await page.locator('.tip').waitFor();
+  await app.shot(page, '10-estatisticas');
+  await page.getByRole('button', { name: '7 dias', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-daily] .bar').length === 7);
+  await page.locator('.cal .today').click();
+  await page.locator('[data-day-detail] li').first().waitFor();
+  await page.getByRole('link', { name: 'Conquistas' }).click();
+  await heading('Conquistas');
+  assert.ok(await page.locator('.seal.got').count() >= 2);
+  await app.shot(page, '11-conquistas');
+});
+
+test('excluir uma leitura', async () => {
+  await page.goto(`${app.origin}/#/`);
+  await page.locator('a.reading').first().click();
+  await heading('Corrigir leitura');
+  await page.getByRole('button', { name: 'Excluir leitura' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Excluir leitura' }).click();
+  await heading('Olá, Ana');
+});
+
+test('celular: sem rolagem lateral em nenhuma página', async () => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  for (const [route, name] of [['', 'inicio'], ['registrar', 'registrar'], ['estatisticas', 'estatisticas'], ['comunidades', 'comunidades'], ['amigos', 'amigos'], ['conquistas', 'conquistas'], ['perfil', 'perfil']]) {
+    await page.goto(`${app.origin}/#/${route}`);
+    await page.locator('main h1').waitFor(); await page.waitForLoadState('networkidle');
+    await app.shot(page, `m-${name}`);
+    assert.ok(await app.overflow(page) <= 0, name);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test('sair, recuperar a senha e entrar com a nova', async () => {
+  await page.getByRole('button', { name: 'Menu do perfil' }).click();
+  await page.getByRole('button', { name: 'Sair da conta' }).first().click();
+  await heading('Entrar');
+  await page.getByLabel('E-mail').fill('ana.rocha@example.test');
+  await page.getByLabel('Senha').fill('errada-123');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByText('E-mail ou senha incorretos.').waitFor();
+  await page.getByRole('link', { name: 'Esqueci minha senha' }).click();
+  await page.getByLabel('E-mail').fill('ana.rocha@example.test');
+  await page.getByRole('button', { name: 'Enviar link' }).click();
+  await page.getByText('o link chegará').waitFor();
+  await page.goto(app.recovery[0]);
+  await heading('Criar nova senha');
+  await page.getByLabel('Nova senha').fill('nova-senha-22');
+  await page.getByRole('button', { name: 'Salvar senha' }).click();
+  await heading('Olá, Ana');
+});
+
+test('nenhum erro de JavaScript no percurso', () => assert.deepEqual(app.problems, []));

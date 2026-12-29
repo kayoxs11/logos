@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+.local-db/
+test-results/
+# skills de terceiros: reinstaláveis pelo skills-lock.json
+.agents/
+.claude/skills/

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LOGOS</title>
+  <meta name="description" content="Acompanhe a leitura da sua Bíblia física, com constância e em comunidade.">
+  <meta name="theme-color" content="#EDE8DC">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; connect-src 'self' https: wss: http://127.0.0.1:* ws://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/logos.svg" type="image/svg+xml">
+  <link rel="preload" href="vendor/literata.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+  <a class="skip" href="#conteudo" data-skip>Ir para o conteúdo</a>
+  <div id="app"><p class="boot" role="status">Abrindo o LOGOS…</p></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <noscript><p class="boot">O LOGOS precisa de JavaScript para funcionar.</p></noscript>
+  <script src="config.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
