@@ -2,6 +2,8 @@
 
 Passos manuais, na ordem. Nenhum deles é feito por script do projeto.
 
+**Situação em 29/12/2026:** as 18 migrations estão aplicadas no projeto de produção. Os passos 1 e 2 já foram feitos e ficam aqui para outra instalação ou para migrations futuras. A interface ainda não foi publicada.
+
 ## 1. Antes das migrations
 
 1. **Faça um backup.** Projetos no plano gratuito não têm backup automático para restaurar. Com o Docker aberto:
@@ -14,7 +16,7 @@ Passos manuais, na ordem. Nenhum deles é feito por script do projeto.
    ```
    npx supabase db query --remote --read-only -f supabase/checks/estado.sql
    ```
-3. **Confira o que será aplicado:** `npx supabase db push --remote --dry-run` deve listar doze arquivos, nesta ordem:
+3. **Confira o que será aplicado:** `npx supabase db push --remote --dry-run` deve listar só as que faltam. Para sair da 1.0, são doze, nesta ordem:
 
    | Migration | Conteúdo |
    |---|---|

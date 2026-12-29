@@ -232,9 +232,15 @@ Verificação de idade por documento ou biometria não foi incluída: coletaria 
 - Recuperação de senha e descadastro sem entrar.
 - Exclusão sem vestígio nos esquemas `public`, `private`, `auth` e `storage`.
 
+**Conferido no projeto Supabase de produção, sem gravar dados** (29/12/2026)
+
+- As doze migrations da 2.x, aplicadas. Estrutura, permissões e RLS iguais às da instalação de teste.
+- Consultas de cada conta, isolamento entre contas e recusa a quem não entrou.
+- Documentos legais, prazos de retenção e resumo de privacidade disponíveis.
+
 **Implementado, mas falta ver no projeto Supabase de produção**
 
-- As doze migrations da 2.x, que não foram aplicadas.
+- Cadastro, aceite, nova leitura, cópia dos dados e exclusão de conta.
 - Envio e exclusão de imagens pelo Storage real e avisos pelo Realtime: o laboratório não tinha esses dois serviços.
 - Limpeza agendada com `pg_cron`.
 - E-mails enviados pelo SMTP definitivo.

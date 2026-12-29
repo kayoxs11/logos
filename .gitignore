@@ -1,7 +1,11 @@
 node_modules/
 dist/
-.env
-.env.local
+.env*
+!.env.example
+# cópias do banco e do código contêm dados pessoais ou são geradas: ficam fora do repositório
+*.dump
+*.bundle
+backup-*.sql
 .local-db/
 test-results/
 # skills de terceiros: reinstaláveis pelo skills-lock.json

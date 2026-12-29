@@ -42,4 +42,5 @@ test('licenças: tudo declarado, compatível com o uso, e avisos em dia', async 
   assert.deepEqual(items.filter((i) => i.problem).map((i) => `${i.name}: ${i.problem}`), []);
   assert.equal(await read('docs/open-source-licenses.md'), report(items), 'rode npm run licenses');
   assert.equal(await read('public/vendor/LICENCAS.txt'), notices(items), 'rode npm run licenses');
+  assert.ok(!notices(items).includes('\r'), 'fim de linha do Windows quebra o teste em uma cópia nova');
 });

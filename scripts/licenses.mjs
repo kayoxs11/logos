@@ -20,7 +20,8 @@ export async function inventory() {
     const meta = files.length ? JSON.parse(await readFile(new URL('package.json', dir), 'utf8')) : {};
     const ships = shipped.has(name); const license = p.license ?? null;
     return { name, version: p.version, license, ships, source: (meta.repository?.url ?? meta.repository ?? p.resolved ?? '').replace(/^git\+/, '').replace(/\.git$/, ''),
-      text: file ? (await readFile(new URL(file, dir), 'utf8')).trim() : null,
+      // o Git guarda tudo com LF: sem isto, uma cópia nova do repositório difere do arquivo gerado
+      text: file ? (await readFile(new URL(file, dir), 'utf8')).replace(/\r\n?/g, '\n').trim() : null,
       problem: !license ? 'sem licença declarada' : !(ships ? shippable : tools).includes(license) ? `licença a avaliar: ${license}` : !file ? 'sem o texto da licença' : null };
   }));
 }
