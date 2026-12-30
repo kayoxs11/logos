@@ -4,6 +4,15 @@ Passos manuais, na ordem. Nenhum deles é feito por script do projeto.
 
 **Situação em 29/12/2026:** as 18 migrations estão aplicadas no projeto de produção. Os passos 1 e 2 já foram feitos e ficam aqui para outra instalação ou para migrations futuras. A interface ainda não foi publicada.
 
+**Ainda não aplicadas**, criadas e testadas só em banco local:
+
+| Migration | Finalidade |
+|---|---|
+| `20270101000100_community_entry` | Distingue saída, remoção, banimento e convite cancelado; impede a volta sem autorização. Quem já tinha sido removido e não voltou passa a depender de liberação, segundo a auditoria |
+| `20270101000200_community_visibility` | Só o responsável abre ou fecha a comunidade, com confirmação e registro |
+
+Elas não alteram contas, participações, leituras nem XP. Aplique as duas antes de publicar a interface correspondente.
+
 ## 1. Antes das migrations
 
 1. **Faça um backup.** Projetos no plano gratuito não têm backup automático para restaurar. Com o Docker aberto:

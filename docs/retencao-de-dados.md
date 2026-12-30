@@ -19,7 +19,7 @@ Os prazos ficam em `private.retention_policy`, e a limpeza, em `private.run_rete
 | 11. Imagens de perfil | Reconhecimento | Consentimento | Até trocar ou excluir a conta | Troca ou exclusão | Pode continuar por um tempo no cache da rede | Aplicativo, pela API do Storage |
 | 12. Preferências de cookies | Lembrar a escolha | Obrigação legal | No navegador, até a pessoa limpar ou mudar. Hoje **nada é gravado**, por não haver serviço opcional | Escolha | Nenhuma | A própria pessoa |
 
-As solicitações de privacidade encerradas (`solicitacoes_encerradas`) também aguardam prazo.
+As solicitações de privacidade encerradas (`solicitacoes_encerradas`) também aguardam prazo. Remoções e banimentos em comunidades (`restricoes_de_comunidades`) valem até serem revogados, ou até a conta ou a comunidade acabar; um prazo máximo depende da revisão jurídica.
 
 Backups seguem o plano do Supabase. A cópia manual em `LOGOS-backups` contém dados pessoais: defina quando apagá-la.
 
@@ -29,7 +29,7 @@ Backups seguem o plano do Supabase. A cópia manual em `LOGOS-backups` contém d
 update private.retention_policy set days = 90 where category = 'notificacoes';
 ```
 
-- Só as cinco categorias com prazo têm rotina. Definir dias nas outras quatro faz a limpeza parar com erro, de propósito: cada uma precisa antes de uma regra própria, em uma migration.
+- Só as cinco categorias com prazo têm rotina. Definir dias nas outras cinco faz a limpeza parar com erro, de propósito: cada uma precisa antes de uma regra própria, em uma migration.
 - Ao mudar um prazo, atualize a política de privacidade.
 
 ## O que a limpeza preserva

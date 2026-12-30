@@ -130,6 +130,7 @@ A pessoa abre Perfil → Privacidade e dados → Excluir conta, digita o nome de
 | Aceites, solicitações de privacidade e código de descadastro | Apagados |
 | Perfil, edições, metas, leituras, anotações, avaliações, XP, conquistas | Apagados |
 | Amizades, bloqueios, convites enviados e recebidos, participações | Apagados |
+| Remoções e banimentos da pessoa em comunidades | Apagados. Os que ela aplicou continuam valendo, sem autoria |
 | Notificações da pessoa e avisos a outros que citam o nome dela | Apagados |
 | Imagens de perfil e de comunidade que enviou | Apagadas pela API do Storage, antes da conta |
 | Comunidade em que é responsável, com outros membros | Passa à administração mais antiga ou, sem ela, ao membro mais antigo, que é avisado |
@@ -158,6 +159,17 @@ O banco do LOGOS não retém nenhum dado identificável por obrigação legal. S
 Vale nos dois sentidos: busca, convites, cartão, lista de pessoas, atividade, conquistas, ranking e desafios. As posições do ranking não mudam; a linha é omitida.
 
 - **Entrada em comunidades:** um bloqueio, em qualquer sentido, entre a pessoa e quem administra impede a entrada por código, busca ou convite. A resposta é a de um código ou convite inexistente. Quem já participa permanece até sair ou ser removido.
+- **Saída, remoção e banimento** são coisas diferentes, e o servidor confere em todos os caminhos (código, link, busca, convite):
+
+  | Situação | Como volta | Quem decide |
+  |---|---|---|
+  | Saiu por conta própria | Conforme a configuração da comunidade | A própria pessoa |
+  | Foi removida | Com um convite posterior à remoção ou com a volta liberada | Qualquer pessoa da administração |
+  | Foi banida | Só depois de o banimento ser revogado. Convite não resolve | Só o responsável |
+  | Teve o convite cancelado | Por outro caminho aberto ou com novo convite. Não é punição | Qualquer pessoa da administração |
+
+  A restrição fica em `private.community_restrictions`, sem motivo escrito. A pessoa é avisada e a encontra na cópia dos dados, sem saber quem a criou. A lista só aparece para a administração, com nome e usuário.
+- **Abrir ou fechar a comunidade:** só o responsável, com confirmação. Todos são avisados. A auditoria (`community.visibility_changed`) guarda autoria, data e valor anterior; se a pessoa excluir a conta, autoria e detalhes saem.
 - **Administração:** continua vendo nome e papel de todos, sem foto nem progresso de quem está bloqueado.
 
 Totais do grupo incluem todos os que compartilham. Em grupos pequenos, é possível deduzir a presença ou a leitura de alguém por diferença.

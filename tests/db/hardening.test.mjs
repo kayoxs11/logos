@@ -125,6 +125,9 @@ test('bloqueio não atrapalha quem já participa, membros comuns nem a administr
   await owner.call('set_member_role', { p_id: c.id, p_user: a.id, p_role: 'admin' });
   await owner.call('set_member_role', { p_id: c.id, p_user: a.id, p_role: 'member' });
   await owner.call('remove_member', { p_id: c.id, p_user: a.id });
+  // removida e bloqueada: a resposta fala só da remoção; liberada, o bloqueio ainda vale
+  await assert.rejects(a.call('join_community_by_code', { p_code: c.code }), code('entry_restricted'));
+  await owner.call('lift_restriction', { p_id: c.id, p_user: a.id });
   await assert.rejects(a.call('join_community_by_code', { p_code: c.code }), code('invalid_invite_code'));
   await owner.call('block_user', { p_user: b.id });
   await owner.call('transfer_ownership', { p_id: c.id, p_user: b.id });

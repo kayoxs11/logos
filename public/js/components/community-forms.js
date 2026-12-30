@@ -11,11 +11,12 @@ export function communityDialog(community, done) {
     ${serverOutdated() ? '' : field({ name: 'slug', label: 'Identificador único', optional: !community, value: c.slug, hint: community ? null : 'Em branco, criamos um a partir do nome. Ex.: celula-betania', attrs: html`maxlength="40" autocapitalize="none" spellcheck="false"` })}
     ${field({ name: 'description', label: 'Descrição', optional: true, type: 'textarea', value: c.description, attrs: html`maxlength="500"` })}
     ${field({ name: 'image', label: 'Imagem', optional: true, type: 'file', attrs: html`accept="image/jpeg,image/png,image/webp"` })}
-    ${field({ name: 'visibility', label: 'Quem pode entrar', options: [option('private', 'Só com convite ou código', c.visibility !== 'public'), option('public', 'Qualquer leitor do LOGOS', c.visibility === 'public')] })}
+    ${community ? '' : field({ name: 'visibility', label: 'Quem pode entrar', options: [option('private', 'Só com convite ou código', true), option('public', 'Qualquer leitor do LOGOS')] })}
     ${field({ name: 'weekly_goal_minutes', label: 'Meta semanal do grupo, em minutos', optional: true, type: 'number', value: c.weekly_goal_minutes, attrs: html`min="1" max="1000000" step="1" inputmode="numeric"` })}
     <div class="actions" style="margin-top:0"><button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="submit">${community ? 'Salvar alterações' : 'Criar comunidade'}</button></div></form>`,
   (dialog) => bindForm($('form', dialog), async (d) => {
-    const p = { name: d.name, slug: d.slug, description: d.description, visibility: d.visibility, weekly_goal_minutes: intOrNull(d.weekly_goal_minutes) };
+    const p = { name: d.name, slug: d.slug, description: d.description, weekly_goal_minutes: intOrNull(d.weekly_goal_minutes) };
+    if (!community) p.visibility = d.visibility; // depois de criada, a mudança tem confirmação própria
     if (d.image?.size) p.image_path = await uploadImage(store.me.id, d.image);
     let id;
     try { id = community ? (await api.updateCommunity(c.id, p), c.id) : await api.createCommunity(p); } catch (e) { if (p.image_path) removeImage(p.image_path); throw e; }

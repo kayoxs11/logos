@@ -139,7 +139,8 @@ test('remover pessoa da comunidade', async () => {
   await ana.goto(`${app.origin}/#/comunidades`);
   await ana.getByRole('link', { name: 'Célula Betânia' }).click();
   await ana.getByRole('button', { name: /Gerenciar/ }).click();
-  await ana.getByRole('button', { name: 'Remover' }).click();
+  await ana.getByRole('button', { name: 'Remover', exact: true }).click();
+  await ana.locator('dialog').last().getByRole('button', { name: 'Remover', exact: true }).click();
   await ana.locator('.community-head').getByText('1 pessoa').waitFor();
   await leo.goto(`${app.origin}/#/comunidades`);
   await leo.getByText('Você ainda não participa de nenhuma').waitFor();

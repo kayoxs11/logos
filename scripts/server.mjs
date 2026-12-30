@@ -33,7 +33,7 @@ export function assertPublicKey(key) {
 /** Avisa se o banco não tem a função mais nova que esta interface usa. Sem login, a resposta é sempre uma recusa: nada é lido. */
 export async function outdatedDatabase({ supabaseUrl, supabaseKey }) {
   try {
-    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/get_privacy`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(5000),
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/get_community_access`, { method: 'POST', body: '{"p_id":null}', signal: AbortSignal.timeout(5000),
       headers: { apikey: supabaseKey, 'content-type': 'application/json' } });
     return (await res.json()).code === 'PGRST202';
   } catch { return false; } // sem rede não dá para saber
