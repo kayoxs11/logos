@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { startApp } from '../support/browser.mjs';
-import { addDays } from '../support/db.mjs';
+import { addDays, rpc } from '../support/db.mjs';
 
 let app; let page;
 before(async () => { app = await startApp(); page = await app.open(); });
@@ -90,7 +90,7 @@ test('início, estatísticas e conquistas refletem os registros', async () => {
   for (let i = 1; i <= 6; i++) await app.read(page, { from: 100 + i * 12, to: 108 + i * 12, minutes: 14 + i * 4, 'Data da leitura': addDays(today, -i) }).then(() => heading('Leitura validada'));
   await page.goto(`${app.origin}/#/`); await heading('Olá, Ana');
   await page.locator('.cal').waitFor();
-  assert.equal(await page.locator('.facts dd').first().textContent(), '7 dias');
+  assert.equal(await page.locator('.facts div', { hasText: 'Sequência atual' }).locator('dd').textContent(), '7 dias');
   await app.shot(page, '09-inicio');
   await page.getByText('Constância na semana').waitFor();
   await page.getByRole('link', { name: 'Estatísticas' }).click();
@@ -107,6 +107,22 @@ test('início, estatísticas e conquistas refletem os registros', async () => {
   await heading('Conquistas');
   assert.ok(await page.locator('.seal.got').count() >= 2);
   await app.shot(page, '11-conquistas');
+});
+
+test('início: ordem das seções, dados da consulta e nada repetido', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(`${app.origin}/#/`); await page.reload(); await page.locator('.cal').waitFor();
+  const id = (await app.db.query('select id from profiles')).rows[0].id;
+  const session = (await app.db.query('select id from auth.sessions where user_id = $1 limit 1', [id])).rows[0].id;
+  const d = await rpc(app.db, id, 'get_dashboard', {}, { session_id: session }); const read = d.coverage.ranges.reduce((n, [a, b]) => n + b - a + 1, 0); const pt = (n) => n.toLocaleString('pt-BR');
+  const heads = await page.locator('#conteudo h2').allTextContents();
+  assert.deepEqual(heads.filter((h) => !/ de 20\d\d$/.test(h)), [`${d.coverage.bookmark.book}, página ${pt(d.coverage.bookmark.page)}`, 'Hoje', `Nível ${d.progress.level}`, 'Tempo de leitura', 'Leituras recentes', 'Constância', 'Metas', 'Conquistas recentes', 'Suas comunidades', 'Toda a caminhada']);
+  assert.equal(await page.locator('.bible-share span').textContent(), `${pt(read)} de ${pt(d.coverage.last_page - d.coverage.first_page + 1)} páginas lidas`);
+  const day = d.week_days.find((x) => x.day === d.today); assert.match(await page.locator('.summary > section').first().textContent(), new RegExp(`${day.minutes} min e ${day.pages} páginas?`));
+  assert.equal(await page.locator('.facts div', { hasText: 'Páginas acumuladas' }).locator('dd').textContent(), pt(d.totals.pages));
+  assert.equal(await page.getByText('O avanço na Bíblia conta cada página uma vez.').count(), Number(d.totals.pages !== read));
+  assert.equal(await page.locator('.recent li').count(), d.recent.length);
+  const box = await page.locator('.summary').boundingBox(); assert.ok(box.y + box.height <= 900, 'o resumo cabe na primeira tela');
+  await page.setViewportSize({ width: 1280, height: 900 });
 });
 
 test('excluir uma leitura', async () => {

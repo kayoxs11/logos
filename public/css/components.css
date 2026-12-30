@@ -132,6 +132,7 @@ summary { cursor: pointer; color: var(--ink-strong); min-height: 1.75rem; }
 
 /* calendário */
 .cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-head .row { flex-wrap: nowrap; }
 .cal-head h2::first-letter { text-transform: uppercase; }
 .cal { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: .5rem; }
 .cal th { padding: .35rem 0; font-size: .85rem; font-weight: 500; }
