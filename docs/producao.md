@@ -2,16 +2,9 @@
 
 Passos manuais, na ordem. Nenhum deles é feito por script do projeto.
 
-**Situação em 29/12/2026:** as 18 migrations estão aplicadas no projeto de produção. Os passos 1 e 2 já foram feitos e ficam aqui para outra instalação ou para migrations futuras. A interface ainda não foi publicada.
+**Situação em 01/01/2027:** as 20 migrations estão aplicadas no projeto de produção, e a interface está publicada em `https://logos-ten-blue.vercel.app`, para um período de testes. Os passos 1 a 3 já foram feitos e ficam aqui para outra instalação ou para migrations futuras. Faltam o SMTP (passo 4) e os documentos revisados.
 
-**Ainda não aplicadas**, criadas e testadas só em banco local:
-
-| Migration | Finalidade |
-|---|---|
-| `20270101000100_community_entry` | Distingue saída, remoção, banimento e convite cancelado; impede a volta sem autorização. Quem já tinha sido removido e não voltou passa a depender de liberação, segundo a auditoria |
-| `20270101000200_community_visibility` | Só o responsável abre ou fecha a comunidade, com confirmação e registro |
-
-Elas não alteram contas, participações, leituras nem XP. Aplique as duas antes de publicar a interface correspondente.
+**Hospedagem (Vercel, projeto `logos`):** Build Command `npm run build`, Output Directory `dist`, branch de produção `logos-v2`. Cada push nesse branch publica uma versão nova. As variáveis do passo 5 existem só no ambiente Production; sem elas o build de Preview falha de propósito, para que nenhuma prévia use o banco de produção.
 
 ## 1. Antes das migrations
 
@@ -83,7 +76,7 @@ Os nomes das opções podem variar um pouco no painel. Para conferir a auditoria
 
 O aplicativo volta do e-mail para `/?fluxo=confirmacao` e `/?fluxo=recuperacao`. Os dois precisam caber nos Redirect URLs. Use o domínio exato, nunca `https://**`.
 
-`supabase/config.jsonc` descreve o ambiente local. **Não rode `supabase config push`**: ele trocaria o Site URL de produção por `localhost`.
+`supabase/config.jsonc` descreve o ambiente local. **Não rode `supabase config push` com ele**: trocaria o Site URL de produção por `localhost`. Para mudar produção pelo CLI, use `--workdir` com um arquivo separado que declare só os campos desejados e confira antes com `supabase config diff`.
 
 ## 4. SMTP
 

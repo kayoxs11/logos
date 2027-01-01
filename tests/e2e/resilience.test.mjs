@@ -18,6 +18,13 @@ test('sem entrar, toda página leva ao login', async () => {
   for (const [hash] of everyPage) { await page.goto(`${app.origin}/#/${hash}`); await page.reload(); await page.waitForURL(/#\/entrar$/); await page.getByLabel('Senha').waitFor(); }
 });
 
+test('link de confirmação vencido não é anunciado como confirmado', async () => {
+  await page.goto(`${app.origin}/?fluxo=confirmacao#error=access_denied&error_code=otp_expired&error_description=x`);
+  await page.getByText('Este link expirou ou já foi usado').waitFor(); await page.waitForURL(/#\/entrar$/);
+  assert.equal(await page.getByText('E-mail confirmado').count(), 0);
+  await page.goto(`${app.origin}/?fluxo=confirmacao`); await page.getByText('E-mail confirmado. Agora é só entrar.').waitFor();
+});
+
 test('banco 1.0: todas as páginas abrem e o atraso é avisado', async () => {
   await app.signUp(page, { name: 'Kai Costa', username: 'kai' });
   await heading('Olá, Kai');

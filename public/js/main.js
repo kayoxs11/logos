@@ -89,13 +89,15 @@ async function start() {
     return;
   }
   const query = new URLSearchParams(location.search); const flow = query.get('fluxo');
+  const refused = /[?#&]error=/.test(location.search + location.hash); // link vencido, já usado ou inválido
   const session = await currentSession(); // troca o ?code= do e-mail por uma sessão
   signedIn = Boolean(session);
   if (location.search) history.replaceState(null, '', location.pathname + location.hash);
   if (flow === 'recuperacao') {
     if (!signedIn) toast('Este link expirou ou foi aberto em outro navegador. Peça um novo.', true);
     history.replaceState(null, '', signedIn ? '#/nova-senha' : '#/recuperar');
-  } else if (flow === 'confirmacao') toast(signedIn ? 'E-mail confirmado. Boas-vindas!' : 'E-mail confirmado. Agora é só entrar.');
+  } else if (flow === 'confirmacao' && refused) toast('Este link expirou ou já foi usado. Se você já confirmou o e-mail, é só entrar.', true);
+  else if (flow === 'confirmacao') toast(signedIn ? 'E-mail confirmado. Boas-vindas!' : 'E-mail confirmado. Agora é só entrar.');
 
   cookieBanner();
   onAuthChange((event, next) => {
