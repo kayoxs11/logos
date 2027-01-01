@@ -54,6 +54,15 @@ test('ranking, desafio e cartão da pessoa', async () => {
   await ana.locator('[data-ranking]').getByRole('button', { name: 'Léo' }).click();
   await ana.locator('dialog').getByText('Dias de leitura').waitFor();
   await ana.locator('dialog').getByRole('button', { name: 'Fechar' }).click();
+  // duas colunas na tela larga, uma na estreita, e sempre com espaço entre os painéis
+  const layout = () => ana.evaluate(() => { const [a, b] = document.querySelector('.columns').children; const r = (e) => e.getBoundingClientRect();
+    return { side: r(b).left >= r(a).right, gaps: [a, b].flatMap((c) => [...c.children].slice(1).map((e, i) => Math.round(r(e).top - r(c.children[i]).bottom))) }; });
+  for (const [width, side] of [[1280, true], [1000, false], [390, false]]) {
+    await ana.setViewportSize({ width, height: 900 });
+    const l = await layout(); assert.equal(l.side, side, `${width}`); assert.ok(l.gaps.length >= 6 && l.gaps.every((g) => g >= 16), `${width}: ${l.gaps}`);
+    assert.ok(await app.overflow(ana) <= 0, `${width}`);
+  }
+  await ana.setViewportSize({ width: 1280, height: 900 });
   await app.shot(ana, '12-comunidade');
 });
 
